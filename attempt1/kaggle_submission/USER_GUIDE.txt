@@ -1,0 +1,331 @@
+ENVEDA CASMI 2026 - MOLECULE ID FROM MASS SPECTRA
+KAGGLE SUBMISSION PACKAGE - USER GUIDE
+
+===============================================================================
+1. WHAT THIS PACKAGE IS
+===============================================================================
+
+This folder contains a complete, offline Kaggle solution package for the
+Enveda CASMI 2026 competition. The submitted item is the thin notebook
+main.ipynb, which uses the validated Tier 1 + Tier 2a retrieval pipeline with
+the M5 hybrid fusion fix from attempt1/ to produce submission.csv.
+
+This package supersedes the first submission (scored 0.075 MRR@25, which used
+the older rank-fusion weights). Attempt 2 submitted this M5 package on
+2026-11-25 and scored 0.108 MRR@25 in a 62-minute build: a 0.033 absolute
+(+44% relative) improvement, but below the pre-submission local projection.
+
+It does not train a model and does not use the internet. All candidate
+structures, encoded spectra, fingerprints, and code are supplied as Kaggle
+input datasets. The notebook writes /kaggle/working/submission.csv with one
+row per test molecule_id and up to 25 ranked, semicolon-separated SMILES.
+
+The package targets the competition metric MRR@25 on the first block of the
+RDKit InChIKey (InChIKey14).
+
+===============================================================================
+2. PACKAGE CONTENTS
+===============================================================================
+
+USER_GUIDE.txt
+    This document.
+
+main.ipynb
+    The thin Kaggle notebook to import and submit. It:
+      - discovers and verifies the input datasets;
+      - writes a runtime config with explicit Kaggle paths;
+      - runs the bundled prediction CLI;
+      - validates the output CSV (IDs, order, 1-25 entries, RDKit validity,
+        unique InChIKey14 per row);
+      - leaves /kaggle/working/submission.csv ready for the Submit button.
+
+code_dataset.zip
+    Upload this file as one Kaggle Dataset. After extraction its root contains:
+      attempt1/src/casmi/...            inference package
+      attempt1/configs/m5.json          M5 hybrid inference config
+      attempt1/scripts/05_predict.py    submission CLI
+      attempt1/src/casmi/pipeline/submission.py
+      output/scripts/schema.py          required adduct/neutral-mass helpers
+
+artifacts_dataset.zip
+    Upload this file as a second Kaggle Dataset. After extraction its root
+    contains:
+      artifacts/catalogs/candidates.parquet
+      artifacts/indices/...             mass index and reference map
+      artifacts/spectra/...              encoded training spectra (memmaps)
+      artifacts/fingerprints/...         packed COCONUT/train fingerprints
+
+submission.csv
+    A local dry-run output generated from the local test.parquet and the
+    validated pipeline. It is included only as a format-validated example.
+    DO NOT upload this file to the leaderboard: Kaggle re-runs main.ipynb on
+    the hidden test set, whose molecule IDs and spectra replace the local file.
+
+submission.stats.json
+    Sidecar statistics for the local dry-run: row counts, entry counts,
+    invalid/duplicate/backfill/fallback counts, config hash, and paths.
+
+===============================================================================
+3. HOW THE SOLUTION WORKS (HIGH LEVEL)
+===============================================================================
+
+The system is a bounded retrieval and re-ranking pipeline. It never invents
+structures outside its candidate catalog.
+
+Offline artifacts (already built, supplied in artifacts_dataset.zip)
+  - The training spectra are encoded into compact binned peak and neutral-loss
+    arrays, with a map from each structure identity (InChIKey14) to its
+    reference spectra.
+  - A unified candidate catalog combines training structures and COCONUT
+    natural-product structures, indexed by neutral mass.
+  - Morgan fingerprints are precomputed for every catalog structure. Tier 2a
+    uses fingerprints transferred from the most spectrally similar training
+    structures; no learned model is required.
+  - The catalog and index use a contiguous candidate_id, so all arrays align.
+
+Online inference, per molecule_id (one or more spectra)
+  1. Mass hypotheses. Each spectrum contributes a neutral mass from its
+     precursor m/z and adduct. The masses are clustered and the best one or
+     two hypotheses are passed forward.
+  2. Candidate generation. The mass index returns a bounded, deduplicated set
+     of catalog structures within tight and wide ppm windows. Each candidate
+     carries a mass-compatibility score and a source prior (the prior is not
+     used by the M5 fusion).
+  3. Tier 1. Training-library candidates are scored by binned fragment
+     cosine, neutral-loss cosine, precursor agreement, ion-mode agreement,
+     and adduct-family agreement. Multiple reference spectra and multiple
+     query spectra are aggregated so the best consistent evidence dominates.
+  4. Tier 2a. External COCONUT candidates are scored with a query fingerprint
+     obtained by a score-weighted combination of the nearest Tier 1 training
+     fingerprints, then fuzzy Tanimoto against catalog fingerprints. Tier 2
+     only scores external-only candidates and is skipped when Tier 1 has an
+     essentially exact match (activation gate 0.99).
+  5. Fusion and output (M5 hybrid). Tier scores become within-tier rank scores,
+     but each tier contribution is confidence-gated: Tier 1 only matters for
+     near-exact spectral hits (floor 0.99), and Tier 2 only for high-confidence
+     analog scores (floor 0.50, ceiling 0.65). A prior-free mass-compatibility
+     rank contributes the remaining evidence. The old source-prior term is
+     disabled (weight 0) because it was anti-correlated with novel golds.
+     Candidates are deduplicated by InChIKey14, sorted deterministically, and
+     truncated to 25. Fewer than 25 entries occur only when the mass-gated pool
+     is exhausted after validation.
+  6. Submission validation. The writer recomputes InChIKey14 from every
+     predicted SMILES instead of trusting catalog keys, drops invalid or
+     duplicate structures, and re-checks row order, list length, and the exact
+     sample_submission.csv molecule set.
+
+The same artifact loader and inference orchestrator are used by local
+evaluation. There is no separate scoring path for submission.
+
+===============================================================================
+4. KAGGLE SETUP (STEP BY STEP)
+===============================================================================
+
+A. Create the code dataset
+   1. In Kaggle, choose Datasets -> New Dataset.
+   2. Upload code_dataset.zip. Kaggle will extract it. Keep the extracted
+      layout: attempt1/ and output/ must be at the dataset root.
+   3. Name it, for example, casmi26-code. Create the dataset.
+
+B. Create the artifact dataset
+   1. Create another Kaggle Dataset and upload artifacts_dataset.zip.
+   2. Keep the extracted layout: artifacts/ must be at the dataset root with
+      catalogs/, indices/, spectra/, and fingerprints/ beneath it.
+   3. Name it, for example, casmi26-artifacts. Create the dataset.
+   4. The dataset is about 1.5 GB extracted (~650 MB zipped); the notebook
+      memory-maps the large arrays.
+
+C. Create the submission notebook
+   1. Go to Code -> New Notebook, or open the competition and choose
+      Code -> New Notebook.
+   2. Use File -> Import Notebook and choose main.ipynb.
+   3. In the notebook's Input panel, attach:
+        - the competition dataset (test.parquet and sample_submission.csv),
+        - casmi26-code,
+        - casmi26-artifacts.
+   4. Set Internet to OFF. Use a CPU accelerator (None/CPU); no GPU is needed.
+   5. Run all cells. The notebook finds the datasets automatically, verifies
+      every required file, writes the runtime config, runs inference, and
+      validates /kaggle/working/submission.csv.
+   6. When the final cell prints "READY", use Save Version / Commit, then
+      Submit to the competition from the committed notebook.
+
+D. What not to do
+   - Do not enable internet, install packages, or download weights.
+   - Do not upload submission.csv from this folder as the leaderboard answer.
+     It was produced from the local test file and is only a format example.
+   - Do not rename or remove files inside the uploaded datasets; the notebook
+     asserts their presence and discovers them by content.
+
+===============================================================================
+5. NOTEBOOK INPUT DISCOVERY
+===============================================================================
+
+The notebook searches /kaggle/input recursively for:
+  - test.parquet
+  - sample_submission.csv
+  - 05_predict.py next to an attempt1/src/casmi package
+  - catalogs/candidates.parquet inside an artifacts/ directory
+
+It then verifies every required artifact file and fails immediately with a
+clear error if one is missing. Dataset names do not need to match the examples
+above. If multiple copies exist, the shortest path is selected.
+
+The notebook writes /kaggle/working/config_kaggle.json from the bundled
+attempt1/configs/m5.json, with explicit paths for raw_test, sample_submission,
+and artifact_root. It asserts fusion.mode == "hybrid" and forces:
+  tier1=true, tier2_analog=true, tier2_learned=false, tier3=false.
+Tier 2b, PubChem, and Tier 3 are intentionally not part of this submission.
+
+===============================================================================
+6. LOCAL REPRODUCTION AND CHECKS
+===============================================================================
+
+From the project root (/Users/quinnedgar/ntu-courses/data_mining/final-proj):
+
+  ./venv/bin/python -m unittest discover -s attempt1/tests -p "test_*.py"
+
+    Expected: 87 tests pass, including the submission writer/validator tests.
+
+  ./venv/bin/python attempt1/scripts/05_predict.py \
+      --config attempt1/configs/m5.json --dry-run
+
+    Runs the full local test and writes
+    attempt1/artifacts/submissions/submission_<timestamp>.csv plus a sidecar.
+    The local test is not the hidden test; its output is only a format check.
+
+  ./venv/bin/python attempt1/scripts/05_predict.py \
+      --config attempt1/configs/m5.json \
+      --test data/raw/test.parquet \
+      --sample-submission data/raw/sample_submission.csv \
+      --artifact-root attempt1/artifacts \
+      --output /tmp/submission.csv
+
+    Same path with explicit inputs. Use --limit-molecules 2 for a quick smoke
+    test; that output is partial and is not a valid full submission.
+
+Expected local behavior on this machine:
+  - Loading artifacts: a few seconds.
+  - Inference: roughly 9-10 minutes for all 400 local molecules (~1.4 s/query).
+  - Output: exactly the sample_submission.csv IDs in the same order, 1-25
+    entries per row, no invalid SMILES, no duplicate InChIKey14 within a row.
+    On the local test, 388 of 400 rows have 25 entries; 12 rows have 3-24
+    because their mass-gated pools are exhausted after RDKit validation and
+    identity deduplication.
+  - Peak memory is comfortably below 16 GB; large arrays are memory-mapped.
+
+The committed notebook uses the same CLI with the Kaggle paths. Attempt 2
+built in 62 minutes, well under the 9-hour notebook limit.
+
+===============================================================================
+7. VALIDATION EVIDENCE AND OBSERVED QUALITY
+===============================================================================
+
+Validated 5-fold GroupKFold, 50 molecules per fold (seed 42):
+                             M2 rank     M5 hybrid    mass-only
+  closed_world MRR@25        0.9539      1.0000       0.2079
+  novel_db MRR@25            0.0326      0.2111       0.1576
+  novel_db enveda-180        0.0003      0.1125       0.0694
+  novel_db recall@25         0.256       0.536        0.464
+  candidate-recall@500       1.000       1.000        1.000
+  evaluation artifact        attempt1/artifacts/eval/m5_cv_n50_final/metrics.json
+
+Hidden-test submissions:
+                             score       build time
+  attempt 1: M2 rank fusion  0.075       41m 44s
+  attempt 2: M5 hybrid       0.108       62 min
+
+Attempt 2 improved by 0.033 absolute (+44% relative) over attempt 1, but it
+fell below the 0.12-0.18 local projection and below the local novel_db score
+of 0.2111. The local mass-only score of 0.1576 was not submitted, so it is
+not a direct hidden comparison. The local novel proxy therefore remains
+optimistic for the hidden distribution.
+
+The hidden result is the current baseline: 0.108 MRR@25. Packaging and
+runtime are validated (62 minutes, well under the 9-hour limit); coverage and
+novel-candidate ranking are the remaining bottlenecks.
+
+The learned Tier 2b model is not included because its current training run
+used only 5,000 structures and did not beat the Tier 2a novel_db baseline.
+PubChem and Tier 3 are not included. The pipeline therefore relies on training
+spectra plus COCONUT coverage. A truly novel structure that is absent from both
+pools cannot be retrieved and will score zero; this is a coverage limitation,
+not a formatting failure.
+
+The local test spectra are real but unlabeled, and overlap the training data;
+they are not a hidden-test estimate. All 400 local molecules were checked for
+output validity (no empty rows, no more than 25 entries, no invalid SMILES, no
+duplicate keys; 388 rows reached 25 entries and 12 stopped earlier because the
+validated candidate pool was exhausted). Hidden-test performance depends on how
+many answers exist in the training/COCONUT catalog and on spectral quality.
+
+===============================================================================
+8. COMMON FAILURES AND FIXES
+===============================================================================
+
+"Could not find 05_predict.py code dataset"
+  Upload code_dataset.zip as a dataset and attach it. Do not rename the inner
+  attempt1/ or output/ directories.
+
+"Could not find catalogs/candidates.parquet artifact dataset"
+  Upload artifacts_dataset.zip and attach it. The extracted root must contain
+  artifacts/catalogs/candidates.parquet.
+
+"Missing required files: ..."
+  Re-upload the dataset as a zip without removing indices/, spectra/, or
+  fingerprints/ files. The notebook prints every missing path.
+
+"test/sample_submission molecule_id mismatch"
+  The attached competition data are inconsistent. Re-attach the official
+  competition dataset. Do not mix train and test files from different copies.
+
+"submission.csv was not created"
+  Check the CLI output above the assertion. The most common cause is an
+  artifact dataset that was interrupted during upload or extracted without the
+  full spectra/ directory.
+
+"Internet is required"
+  It is not. The notebook and CLI import only installed offline libraries:
+  numpy, pandas, pyarrow, scipy, scikit-learn, rdkit, and joblib. These are
+  present in the standard Kaggle Python image. No pip install or download is
+  attempted.
+
+===============================================================================
+9. DESIGN DECISIONS AND LIMITATIONS
+===============================================================================
+
+- Both validation and submission call load_artifacts + infer_molecule_with_state
+  and fuse_and_rank; the writer does not re-score candidates.
+- Identity is recomputed from predicted SMILES with RDKit, not copied from the
+  catalog. This catches the known COCONUT key/identity mismatch.
+- The ranking target is 25. Fewer entries are allowed only when the mass-gated
+  candidate pool is exhausted after RDKit validation and deduplication. The
+  writer never pads with placeholder SMILES merely to reach 25.
+- If a molecule has no surviving candidate at all, the writer emits one valid
+  fallback SMILES and records it in the sidecar. This is a last-resort safety
+  path, not a prediction strategy.
+- Tier 2a is external-only and gated off on near-exact Tier 1 hits. Removing
+  either rule caused a closed-world regression in earlier experiments.
+- M5 hybrid fusion confidence-gates Tier 1 and Tier 2, ranks unfused candidates
+  by mass compatibility, and sets the source-prior weight to zero. The older
+  rank fusion let weak external hits outrank unevidenced golds; M5 fixes that
+  without regressing closed-world retrieval.
+- The catalog covers training structures plus COCONUT. PubChem is not indexed.
+- Adduct labels are imperfect for a small number of spectra; neutral-mass
+  fallback uses the precursor m/z and is flagged unreliable.
+- The learned fingerprint channel and Tier 3 are future work; this package is
+  deliberately limited to the validated, reproducible retrieval system.
+
+===============================================================================
+10. CHECKLIST BEFORE SUBMITTING
+===============================================================================
+
+[ ] code_dataset.zip uploaded and attached.
+[ ] artifacts_dataset.zip uploaded and attached.
+[ ] Competition test.parquet and sample_submission.csv attached.
+[ ] Internet OFF.
+[ ] CPU accelerator selected; GPU not required.
+[ ] main.ipynb imports and Run All completes without errors.
+[ ] Notebook prints "READY" after validating 400 rows and 1-25 entries per row.
+[ ] /kaggle/working/submission.csv exists and is non-empty.
+[ ] Submit the committed notebook, not the local submission.csv.

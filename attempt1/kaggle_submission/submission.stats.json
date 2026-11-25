@@ -1,0 +1,29 @@
+{
+  "run_id": "package_m5_local_dry_run",
+  "created_utc": "2026-11-25T01:58:11.722309+00:00",
+  "config_path": "attempt1/configs/m5.json",
+  "config_hash": "a43ba953d215ccf2ab02fc7a1a0563563d23108b7d194f0e344057c089168b02",
+  "test_path": "data/raw/test.parquet",
+  "sample_submission": "data/raw/sample_submission.csv",
+  "artifact_root": "attempt1/artifacts",
+  "dry_run": false,
+  "partial": false,
+  "report": {
+    "rows": 400,
+    "total_entries": 9887,
+    "min_entries": 3,
+    "max_entries": 25
+  },
+  "stats": {
+    "rows": 400,
+    "total_entries": 9887,
+    "min_entries": 3,
+    "max_entries": 25,
+    "fallback_rows": 0,
+    "missing_prediction_rows": 0,
+    "invalid_removed": 0,
+    "duplicate_removed": 187,
+    "backfilled": 0,
+    "partial": false
+  }
+}
