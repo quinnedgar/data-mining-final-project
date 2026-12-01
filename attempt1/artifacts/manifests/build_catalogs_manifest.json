@@ -1,0 +1,43 @@
+{
+  "created_utc": "2026-11-10T16:46:52.884045+00:00",
+  "seed": 42,
+  "config_hash": "62c7b22c4e4bacd6efd717503cdd9ea0356b65cad877c812cfcbe3ea875f5e78",
+  "builder_command": "attempt1/scripts/02_build_catalogs.py",
+  "python_version": "3.15.0",
+  "numpy_version": "2.5.4",
+  "pandas_version": "3.1.0",
+  "rdkit_version": "2026.09.1",
+  "inputs": {
+    "data/processed/structure_aggregates.parquet": {
+      "bytes": 13349024,
+      "mtime": 1794214603.7059615
+    },
+    "data/processed/structure_props.parquet": {
+      "bytes": 12575142,
+      "mtime": 1793015086.1155682
+    },
+    "data/processed/spectrum_summaries.parquet": {
+      "bytes": 55215559,
+      "mtime": 1794214553.9394834
+    },
+    "data/competition_data/coconut_pubchem_candidates/coconut_candidates.parquet": {
+      "bytes": 43829720,
+      "mtime": 1791006028.0
+    }
+  },
+  "total_candidates": 728171,
+  "train_count": 275722,
+  "coconut_count": 478544,
+  "pubchem_count": 0,
+  "train_coconut_overlap": 26095,
+  "np_likeness_q75_coconut": 2.04,
+  "mass_min": 50.00039,
+  "mass_max": 1999.8977,
+  "mass_source_counts": {
+    "coconut_exact_mw": 452449,
+    "formula": 275722
+  },
+  "catalog_path": "attempt1/artifacts/catalogs/candidates.parquet",
+  "include_pubchem": false,
+  "pubchem_max_rows": null
+}

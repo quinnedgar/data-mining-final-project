@@ -1,0 +1,26 @@
+{
+  "created_utc": "2026-11-10T16:46:53.120108+00:00",
+  "seed": 42,
+  "config_hash": "62c7b22c4e4bacd6efd717503cdd9ea0356b65cad877c812cfcbe3ea875f5e78",
+  "builder_command": "attempt1/scripts/02_build_catalogs.py",
+  "python_version": "3.15.0",
+  "numpy_version": "2.5.4",
+  "pandas_version": "3.1.0",
+  "rdkit_version": "2026.09.1",
+  "inputs": {
+    "attempt1/artifacts/catalogs/candidates.parquet": {
+      "bytes": 58185884,
+      "mtime": 1794329212.8660457
+    }
+  },
+  "num_candidates": 728171,
+  "mass_min": 50.00039,
+  "mass_max": 1999.8977,
+  "catalog_path": "attempt1/artifacts/catalogs/candidates.parquet",
+  "np_likeness_q75_coconut": 2.04,
+  "mass_path": "attempt1/artifacts/indices/mass.npy",
+  "mass_order_path": "attempt1/artifacts/indices/mass_order.npy",
+  "mask_train_path": "attempt1/artifacts/indices/mask_train.npy",
+  "mask_coconut_path": "attempt1/artifacts/indices/mask_coconut.npy",
+  "mask_pubchem_path": "attempt1/artifacts/indices/mask_pubchem.npy"
+}
