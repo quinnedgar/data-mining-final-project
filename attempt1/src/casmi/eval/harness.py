@@ -27,7 +27,132 @@ from ..ranking.fusion import fuse_and_rank, mass_rank_scores, tier_rank_scores
 from ..tiers.tier1_train import ReferenceIndex, Tier1Scorer
 from ..tiers.tier2_external import tier1_is_decisive
 from .metrics import gold_rank, summarize_ranks
-from .splits import heldout_keys, sample_keys
+from .splits import heldout_keys, sample_keys, stable_int
+
+LOO_SCOPES = ("spectrum", "library")
+DEFAULT_LOO_QUERY_SPECTRA = 4
+
+
+class QueryMaskedRefIndex:
+    """Reference index view that hides some spectra of one structure.
+
+    Used by ``known_loo``: the gold keeps its other reference spectra, but the
+    query spectra themselves (and duplicates / same-library spectra) are hidden
+    so Tier 1 cannot self-match.
+    """
+
+    def __init__(self, base, key: str, drop_spectra: np.ndarray):
+        self._base = base
+        self._key = str(key)
+        self._drop = np.asarray(drop_spectra, dtype=np.int64)
+
+    def has(self, key: str) -> bool:
+        if str(key) == self._key:
+            return len(self.get(key)[0]) > 0
+        return self._base.has(key)
+
+    def get(self, key: str):
+        idx, reliable = self._base.get(key)
+        if str(key) != self._key or len(idx) == 0:
+            return idx, reliable
+        keep = ~np.isin(idx, self._drop)
+        return idx[keep], reliable[keep]
+
+    def keys_with_refs(self) -> set:
+        return self._base.keys_with_refs()
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
+_SPECTRUM_LIBRARY_CACHE: dict[str, np.ndarray] = {}
+
+
+def spectrum_libraries(config: Config) -> np.ndarray:
+    """``ingest_lib`` for every corpus ``spectrum_idx`` (cached per artifact root)."""
+    path = str(Path(config.paths.artifact_root) / "spectra" / "meta.parquet")
+    cached = _SPECTRUM_LIBRARY_CACHE.get(path)
+    if cached is not None:
+        return cached
+    meta = pd.read_parquet(path, columns=["spectrum_idx", "ingest_lib"])
+    n = int(meta["spectrum_idx"].max()) + 1
+    libs = np.full(n, "", dtype=object)
+    libs[meta["spectrum_idx"].to_numpy(dtype=np.int64)] = (
+        meta["ingest_lib"].astype(str).to_numpy()
+    )
+    _SPECTRUM_LIBRARY_CACHE[path] = libs
+    return libs
+
+
+def _spectrum_signature(tier1, idx: int) -> tuple:
+    pb, pi, _, _ = tier1.get_ref_arrays(int(idx))
+    order = np.argsort(pb, kind="mergesort")
+    return (
+        round(float(tier1.precursor_mz[int(idx)]), 3),
+        np.asarray(pb)[order].tobytes(),
+        np.round(np.asarray(pi)[order], 3).tobytes(),
+    )
+
+
+def plan_query(
+    key: str,
+    qidx: np.ndarray,
+    mode: str,
+    tier1,
+    spec_libs: Optional[np.ndarray] = None,
+    query_libraries: Optional[Sequence[str]] = None,
+    max_query_spectra: int = 0,
+    loo_scope: str = "library",
+    seed: int = 42,
+) -> Optional[tuple[np.ndarray, np.ndarray]]:
+    """Choose query spectra and (for ``known_loo``) reference spectra to hide.
+
+    Returns ``(query_idx, drop_idx)`` or ``None`` when the structure cannot
+    serve as a query under this mode (no spectra in the query libraries, or no
+    references left after leave-out).
+    """
+    qidx = np.asarray(qidx, dtype=np.int64)
+    if len(qidx) == 0:
+        return None
+    query = qidx
+    single_library = bool(query_libraries) or mode == "known_loo"
+    query_lib = None
+    if spec_libs is not None and single_library:
+        libs = spec_libs[query]
+        if query_libraries:
+            preference = [lib for lib in query_libraries if lib in set(libs)]
+        else:
+            uniq, counts = np.unique(libs, return_counts=True)
+            preference = [str(uniq[i]) for i in np.lexsort((uniq, -counts))]
+        if not preference:
+            return None
+        query_lib = preference[0]
+        query = query[libs == query_lib]
+
+    cap = int(max_query_spectra or 0)
+    if mode == "known_loo" and loo_scope == "spectrum" and cap <= 0:
+        cap = DEFAULT_LOO_QUERY_SPECTRA
+    if cap > 0 and len(query) > cap:
+        order = sorted(query.tolist(), key=lambda i: stable_int(f"{key}:{i}", seed))
+        query = np.array(sorted(order[:cap]), dtype=np.int64)
+
+    if mode != "known_loo":
+        return query, np.array([], dtype=np.int64)
+
+    if loo_scope not in LOO_SCOPES:
+        raise ValueError(f"unknown loo_scope {loo_scope}; choose from {LOO_SCOPES}")
+    drop = set(query.tolist())
+    if loo_scope == "library" and query_lib is not None:
+        drop |= set(qidx[spec_libs[qidx] == query_lib].tolist())
+    # Exact duplicates of a query spectrum (re-deposited copies) are also hidden.
+    query_sigs = {_spectrum_signature(tier1, i) for i in query}
+    for i in qidx:
+        if int(i) not in drop and _spectrum_signature(tier1, i) in query_sigs:
+            drop.add(int(i))
+    drop_arr = np.array(sorted(drop), dtype=np.int64)
+    if len(np.setdiff1d(qidx, drop_arr)) == 0:
+        return None
+    return query, drop_arr
 
 
 def load_library_map(config: Config) -> dict:
@@ -69,7 +194,20 @@ def _load_fold_fp_model(
 
 def _eval_catalog(base: Artifacts, mode: str, heldout: set) -> pd.DataFrame:
     catalog = base.catalog
-    if mode == "closed_world":
+    if mode in ("closed_world", "known_loo"):
+        return catalog
+
+    if mode == "novel_coconut":
+        # Hidden-test-like novelty: a held-out structure has no train spectra and
+        # is retrievable only through an external database (COCONUT). Train-only
+        # held-out structures cannot exist in the hidden setting, so drop them.
+        heldout_mask = catalog["inchikey14"].isin(heldout)
+        drop = heldout_mask & ~catalog["in_coconut"].astype(bool)
+        catalog = catalog[~drop].copy()
+        keep_heldout = catalog["inchikey14"].isin(heldout)
+        catalog.loc[keep_heldout, "in_train"] = False
+        assert not catalog.loc[keep_heldout, "in_train"].any(), "held-out train leak"
+        assert catalog.loc[keep_heldout, "in_coconut"].all(), "train-only gold in pool"
         return catalog
 
     if mode == "novel_db":
@@ -125,6 +263,7 @@ def _scoring_artifacts(
         tier2=base.tier2,
         tier2_scorer=scorer,
         fp_model=fp_model,
+        fp_channel=base.fp_channel,
     )
 
 
@@ -160,6 +299,62 @@ class CachedQuery:
     n_spectra: int
     n_hypotheses: int
     fallback: bool
+    fp: Optional[TierResult] = None
+
+
+def fold_heldout(config: Config, base: Artifacts, mode: str, fold: int) -> set:
+    all_keys = sorted(str(k) for k in base.ref_index.keys)
+    heldout = heldout_keys(all_keys, mode, fold, config)
+    return heldout & set(base.catalog["inchikey14"])
+
+
+def plan_fold_queries(
+    config: Config,
+    mode: str,
+    fold: int,
+    base: Artifacts,
+    heldout: Optional[set] = None,
+    limit_molecules: int = 200,
+    query_libraries: Optional[Sequence[str]] = None,
+    max_query_spectra: int = 0,
+    loo_scope: str = "library",
+) -> list[tuple[str, np.ndarray, np.ndarray]]:
+    """Deterministic ``(key, query_idx, drop_idx)`` list for one mode/fold.
+
+    Shared by ``cache_fold`` and by training scripts that must exclude every
+    validation query structure (leakage guard).
+    """
+    if heldout is None:
+        heldout = fold_heldout(config, base, mode, fold)
+    eligible = heldout
+    if mode == "novel_coconut":
+        coconut = base.catalog["inchikey14"][base.catalog["in_coconut"].astype(bool)]
+        eligible = heldout & set(coconut.astype(str))
+    ordered_keys = sample_keys(sorted(eligible), 0, seed=config.runtime.seed + fold)
+    spec_libs = (
+        spectrum_libraries(config)
+        if (query_libraries or mode == "known_loo")
+        else None
+    )
+    planned = []
+    for key in ordered_keys:
+        if limit_molecules and limit_molecules > 0 and len(planned) >= limit_molecules:
+            break
+        qidx, _ = base.ref_index.get(key)
+        plan = plan_query(
+            key,
+            qidx,
+            mode,
+            base.tier1,
+            spec_libs=spec_libs,
+            query_libraries=query_libraries,
+            max_query_spectra=max_query_spectra,
+            loo_scope=loo_scope,
+            seed=config.runtime.seed,
+        )
+        if plan is not None:
+            planned.append((key, plan[0], plan[1]))
+    return planned
 
 
 def cache_fold(
@@ -169,12 +364,19 @@ def cache_fold(
     limit_molecules: int = 200,
     base: Optional[Artifacts] = None,
     library_map: Optional[dict] = None,
+    query_libraries: Optional[Sequence[str]] = None,
+    max_query_spectra: int = 0,
+    loo_scope: str = "library",
 ) -> list[CachedQuery]:
-    """Run inference once per query and retain tier results for calibration."""
+    """Run inference once per query and retain tier results for calibration.
+
+    ``query_libraries`` restricts queries to structures with spectra in those
+    libraries and builds each query from a single library's spectra (e.g. the
+    timsTOF libraries that match the hidden test). ``max_query_spectra`` caps
+    the spectra per query (0 = no cap). ``loo_scope`` applies to ``known_loo``.
+    """
     base = base or load_artifacts(config)
-    all_keys = sorted(str(k) for k in base.ref_index.keys)
-    heldout = heldout_keys(all_keys, mode, fold, config)
-    heldout = heldout & set(base.catalog["inchikey14"])
+    heldout = fold_heldout(config, base, mode, fold)
     catalog_pool = _eval_catalog(base, mode, heldout)
 
     fp_model = None
@@ -186,27 +388,41 @@ def cache_fold(
                 "Run attempt1/scripts/06_train_fp.py first."
             )
 
-    query_keys = sample_keys(
-        sorted(heldout), limit_molecules, seed=config.runtime.seed + fold
-    )
-    ref_exclude = set() if mode == "closed_world" else heldout
+    ref_exclude = set() if mode in ("closed_world", "known_loo") else heldout
     eval_artifacts = _scoring_artifacts(
         base, catalog_pool, ref_exclude, config, fp_model
     )
+    planned = plan_fold_queries(
+        config, mode, fold, base, heldout,
+        limit_molecules=limit_molecules,
+        query_libraries=query_libraries,
+        max_query_spectra=max_query_spectra,
+        loo_scope=loo_scope,
+    )
 
     cached: list[CachedQuery] = []
-    for key in query_keys:
-        qidx, _ = base.ref_index.get(key)
-        if len(qidx) == 0:
-            continue
-        query = build_query_from_corpus(key, qidx, base.tier1)
+    for key, query_idx, drop_idx in planned:
+        query = build_query_from_corpus(key, query_idx, base.tier1)
         hypotheses = resolve_mass_hypotheses(query, config)
         candidates = eval_artifacts.generator.generate(hypotheses)
+
+        tier1_artifacts = eval_artifacts.tier1
+        if len(drop_idx):
+            tier1_artifacts = dataclasses.replace(
+                eval_artifacts.tier1,
+                ref_index=QueryMaskedRefIndex(
+                    eval_artifacts.tier1.ref_index, key, drop_idx
+                ),
+            )
+            leaked = np.intersect1d(
+                tier1_artifacts.ref_index.get(key)[0], query_idx
+            )
+            assert len(leaked) == 0, f"query spectra of {key} leaked into references"
 
         tier1_result = None
         if config.tiers.tier1 and len(candidates.train_view):
             tier1_result = eval_artifacts.tier1_scorer.score(
-                query, candidates.train_view, eval_artifacts.tier1
+                query, candidates.train_view, tier1_artifacts
             )
 
         tier2_result = None
@@ -223,11 +439,23 @@ def cache_fold(
                 eval_artifacts.tier2,
             )
 
+        fp_result = None
+        if (
+            config.tiers.fp_mlp
+            and eval_artifacts.fp_channel is not None
+            and len(candidates)
+        ):
+            fp_result = eval_artifacts.fp_channel.score(
+                query, candidates, eval_artifacts.tier2.packed, eval_artifacts.tier2.mask
+            )
+
         rank_maps: dict[str, dict[int, float]] = {}
         if tier1_result is not None:
             rank_maps["tier1"] = tier_rank_scores(tier1_result)
         if tier2_result is not None:
             rank_maps["tier2"] = tier_rank_scores(tier2_result)
+        if fp_result is not None:
+            rank_maps["fp"] = tier_rank_scores(fp_result)
 
         cand_keys = [str(k) for k in candidates.inchikey14s]
         cand_rank = next((i + 1 for i, k in enumerate(cand_keys) if k == key), None)
@@ -247,6 +475,7 @@ def cache_fold(
                 n_spectra=int(query.num_spectra),
                 n_hypotheses=len(hypotheses),
                 fallback=bool(any(h.fallback for h in hypotheses)),
+                fp=fp_result,
             )
         )
     return cached
@@ -277,6 +506,8 @@ def evaluate_cached(
             results.append(cq.tier1)
         if cq.tier2 is not None and not tier1_is_decisive(cq.tier1, gate):
             results.append(cq.tier2)
+        if cq.fp is not None:
+            results.append(cq.fp)
 
         rank_maps = {
             r.tier: cq.rank_maps[r.tier]
@@ -398,6 +629,9 @@ def evaluate_fold(
     write_dir: Optional[str] = None,
     fusion_config: Optional[FusionConfig] = None,
     gate: Optional[float] = None,
+    query_libraries: Optional[Sequence[str]] = None,
+    max_query_spectra: int = 0,
+    loo_scope: str = "library",
 ) -> dict:
     """Evaluate one mode/fold and return a metrics dict."""
     cached = cache_fold(
@@ -407,6 +641,9 @@ def evaluate_fold(
         limit_molecules=limit_molecules,
         base=base,
         library_map=library_map,
+        query_libraries=query_libraries,
+        max_query_spectra=max_query_spectra,
+        loo_scope=loo_scope,
     )
     return evaluate_cached(
         config,

@@ -10,7 +10,7 @@ import numpy as np
 from ..config import FusionConfig
 from ..contracts import CandidateSet, RankedCandidate, TierResult
 
-_SOURCE_ORDER = ("train", "coconut", "pubchem", "tier1", "tier2", "tier3", "backfill")
+_SOURCE_ORDER = ("train", "coconut", "pubchem", "tier1", "tier2", "tier3", "fp", "backfill")
 
 
 def tier_rank_scores(result: TierResult) -> Dict[int, float]:
@@ -66,14 +66,14 @@ def _tier_contribution(
     result: TierResult,
     rank_map: Dict[int, float],
     weight: float,
-    floor: float,
-    ceiling: float,
+    floor: Optional[float],
+    ceiling: Optional[float],
     mode: str,
 ) -> Dict[int, float]:
     cids = np.asarray(result.candidate_ids, dtype=np.int64)
     if len(cids) == 0 or weight == 0.0:
         return {}
-    if mode == "hybrid":
+    if mode == "hybrid" and floor is not None:
         conf = _confidence(result.raw_scores, floor, ceiling)
     else:
         conf = np.ones(len(cids), dtype=np.float64)
@@ -115,11 +115,14 @@ def fuse_and_rank(
         "tier1": config.w_t1,
         "tier2": config.w_t2,
         "tier3": config.w_t3,
+        "fp": config.w_fp,
     }
     tier_floor = {
         "tier1": (config.tier1_floor, config.tier1_ceiling),
         "tier2": (config.tier2_floor, config.tier2_ceiling),
         "tier3": (0.0, 1.0),
+        # fp raw scores are log-likelihoods (not in [0, 1]): rank only, no gate.
+        "fp": (None, None),
     }
     for result in tier_results:
         name = result.tier

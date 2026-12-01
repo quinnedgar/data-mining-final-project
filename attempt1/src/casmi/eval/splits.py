@@ -10,7 +10,27 @@ import pandas as pd
 
 from ..config import Config
 
-MODES = ("closed_world", "novel_db", "novel_strict", "enveda_np_holdout")
+MODES = (
+    "closed_world",
+    "novel_db",
+    "novel_strict",
+    "enveda_np_holdout",
+    "known_loo",
+    "novel_coconut",
+)
+
+# Notes on what each mode simulates (see attempt1/CURRENT_PHASE.md TASK 9):
+# - closed_world: query spectra are ALSO references (self-match). Sanity check only;
+#   do not calibrate on it.
+# - novel_db: held-out golds stay in the pool even when they are train-only, which
+#   cannot happen in the hidden test. Optimistic; kept for history.
+# - known_loo: gold is a train structure, but the query's own spectra (and
+#   duplicates / same-library spectra) are removed from its references.
+# - novel_coconut: gold has no train spectra and stays in the pool only when it is
+#   in COCONUT; train-only held-out structures are removed from the catalog.
+
+# Libraries acquired on the same instrument/protocol as the hidden test (timsTOF).
+TIMSTOF_LIBRARIES = ("enveda-np-examples", "enveda-180")
 
 
 def stable_int(text: str, seed: int = 42) -> int:

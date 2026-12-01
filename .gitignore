@@ -7,6 +7,7 @@ output/scripts/*
 !output/scripts/schema.py
 data/
 venv/
+venv-torch/
 attempt1/artifacts/
 /artifacts/
 *.md
@@ -19,7 +20,7 @@ attempt1/artifacts.zip
 __pycache__/
 *.py[codz]
 *$py.class
-
+attempt1/kaggle_submission/artifacts_dataset.zip
 # C extensions
 *.so
 
@@ -172,6 +173,7 @@ activemq-data/
 .venv
 env/
 venv/
+venv-torch/
 ENV/
 env.bak/
 venv.bak/

@@ -25,13 +25,18 @@ DATA_ZIP = ROOT / "data.zip"
 REPO_ARTIFACT_ZIP = ROOT / "attempt1" / "artifacts.zip"
 CODE_ZIP = ROOT / "attempt1" / "kaggle_submission" / "code_dataset.zip"
 ARTIFACT_ZIP = ROOT / "attempt1" / "kaggle_submission" / "artifacts_dataset.zip"
-CONFIG = ROOT / "attempt1" / "configs" / "m5.json"
+CONFIG = ROOT / "attempt1" / "configs" / "task10_submit.json"
+# TASK 10 spectrum->fingerprint MLP weights (path relative to the artifact root
+# must match fp_mlp.model_path in CONFIG).
+FP_MLP_MODEL = ROOT / "attempt1" / "artifacts" / "fp_mlp_full" / "model.npz"
 HELPER = ROOT / "output" / "scripts" / "schema.py"
 
 CODE_REQUIRED = [
     "attempt1/__init__.py",
     "attempt1/src/casmi/pipeline/infer.py",
-    "attempt1/configs/m5.json",
+    "attempt1/configs/task10_submit.json",
+    "attempt1/src/casmi/features/fp_mlp.py",
+    "attempt1/src/casmi/tiers/fp_channel.py",
     "attempt1/scripts/05_predict.py",
     "output/scripts/schema.py",
 ]
@@ -42,6 +47,8 @@ ARTIFACT_REQUIRED = [
     "artifacts/indices/mass_order.npy",
     "artifacts/spectra/meta.parquet",
     "artifacts/fingerprints/catalog_fp.npy",
+    "artifacts/fingerprints/catalog_fp_mask.npy",
+    "artifacts/fp_mlp_full/model.npz",
 ]
 
 DATA_ARCHIVE_REQUIRED = [
@@ -125,6 +132,12 @@ def build_artifact_zip(destination: Path) -> None:
             if not directory.is_dir():
                 raise FileNotFoundError(f"Missing artifact directory: {directory}")
             add_tree(archive, directory, f"artifacts/{name}")
+        if not FP_MLP_MODEL.is_file():
+            raise FileNotFoundError(
+                f"Missing fp-MLP model {FP_MLP_MODEL}; run "
+                "08_train_fp_mlp.py --no-exclude --out-dir attempt1/artifacts/fp_mlp_full"
+            )
+        archive.write(FP_MLP_MODEL, "artifacts/fp_mlp_full/model.npz")
     tmp.replace(destination)
 
 
@@ -152,11 +165,22 @@ def check_config() -> bool:
         return False
     with CONFIG.open() as handle:
         config = json.load(handle)
-    mode = config.get("fusion", {}).get("mode")
-    if mode != "hybrid":
-        print(f"FAIL config: expected fusion.mode=hybrid, found {mode!r}")
+    fusion = config.get("fusion", {})
+    tiers = config.get("tiers", {})
+    problems = []
+    if fusion.get("mode") != "hybrid":
+        problems.append(f"fusion.mode={fusion.get('mode')!r} (expected 'hybrid')")
+    if not tiers.get("fp_mlp") or float(fusion.get("w_fp", 0.0)) <= 0:
+        problems.append("fp_mlp channel disabled (tiers.fp_mlp / fusion.w_fp)")
+    model_rel = config.get("fp_mlp", {}).get("model_path")
+    if model_rel != "fp_mlp_full/model.npz":
+        problems.append(f"fp_mlp.model_path={model_rel!r} (expected fp_mlp_full/model.npz)")
+    if not FP_MLP_MODEL.is_file():
+        problems.append(f"missing model {FP_MLP_MODEL}")
+    if problems:
+        print("FAIL config: " + "; ".join(problems))
         return False
-    print("OK   config: attempt1/configs/m5.json has fusion.mode=hybrid")
+    print(f"OK   config: {CONFIG.relative_to(ROOT)} (hybrid, fp_mlp on, w_fp={fusion['w_fp']})")
     return True
 
 

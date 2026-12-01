@@ -6,6 +6,10 @@ Examples:
     ./venv/bin/python attempt1/scripts/04_validate.py --modes closed_world,novel_db \\
         --folds 0 --limit-molecules 200
     ./venv/bin/python attempt1/scripts/04_validate.py --enveda --limit-molecules 0
+    # Hidden-test-like validation (TASK 9):
+    ./venv/bin/python attempt1/scripts/04_validate.py --config attempt1/configs/m5.json \\
+        --modes known_loo,novel_coconut --query-libraries timstof \\
+        --max-query-spectra 4 --limit-molecules 50 --no-sanity
 """
 import argparse
 import json
@@ -26,12 +30,22 @@ from attempt1.src.casmi.eval.sanity import (
     self_match_cosine,
     toy_mrr_cases,
 )
-from attempt1.src.casmi.eval.splits import MODES
+from attempt1.src.casmi.eval.harness import LOO_SCOPES
+from attempt1.src.casmi.eval.splits import MODES, TIMSTOF_LIBRARIES
 from attempt1.src.casmi.pipeline.infer import load_artifacts
 
 
 def _parse_list(value: str) -> list:
     return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def _query_libraries(value: str):
+    """``""`` = all libraries; ``timstof`` = hidden-test-like timsTOF libraries."""
+    if not value:
+        return None
+    if value.strip().lower() == "timstof":
+        return list(TIMSTOF_LIBRARIES)
+    return _parse_list(value)
 
 
 def _library_map(config: Config) -> dict:
@@ -102,7 +116,21 @@ def main() -> int:
     parser.add_argument("--enveda", action="store_true",
                         help="also run enveda_np_holdout (fold 0)")
     parser.add_argument("--no-sanity", action="store_true")
+    parser.add_argument("--query-libraries", default="",
+                        help="restrict queries to these libraries "
+                             "('timstof' = enveda-np-examples,enveda-180)")
+    parser.add_argument("--max-query-spectra", type=int, default=0,
+                        help="cap spectra per query (0 = all; hidden test median 3)")
+    parser.add_argument("--loo-scope", default="library", choices=LOO_SCOPES,
+                        help="known_loo: hide only query spectra (+duplicates) or "
+                             "all gold spectra from the query library")
     args = parser.parse_args()
+    query_libraries = _query_libraries(args.query_libraries)
+    query_kwargs = {
+        "query_libraries": query_libraries,
+        "max_query_spectra": args.max_query_spectra,
+        "loo_scope": args.loo_scope,
+    }
 
     config = Config.load(args.config)
     modes = _parse_list(args.modes)
@@ -148,6 +176,7 @@ def main() -> int:
                 base=base,
                 library_map=libs,
                 write_dir=str(out_dir),
+                **query_kwargs,
             )
             fold_metrics.append(m)
             print(
@@ -170,6 +199,7 @@ def main() -> int:
             base=base,
             library_map=libs,
             write_dir=str(out_dir),
+            **query_kwargs,
         )
         results["enveda_np_holdout"] = {
             "per_fold": [{k: v for k, v in m.items() if k != "records"}],
@@ -182,6 +212,9 @@ def main() -> int:
         "config_path": args.config,
         "config_hash": config_hash(config),
         "limit_molecules": args.limit_molecules,
+        "query_libraries": query_libraries,
+        "max_query_spectra": args.max_query_spectra,
+        "loo_scope": args.loo_scope,
         "modes": results,
     }
     save_metrics(payload, str(out_dir / "metrics.json"))

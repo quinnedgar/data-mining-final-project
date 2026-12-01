@@ -74,6 +74,15 @@ class FusionConfig:
     tier1_ceiling: float = 1.0
     tier2_floor: float = 0.30
     tier2_ceiling: float = 0.55
+    w_fp: float = 0.0  # TASK 10: spectrum->fingerprint MLP channel (rank-based)
+
+
+@dataclass
+class FPMLPConfig:
+    """TASK 10 spectrum->fingerprint MLP channel (``features/fp_mlp.py``)."""
+
+    model_path: str = "fp_mlp/model.npz"  # relative to artifact_root
+    score: str = "loglik"  # loglik | tanimoto | cosine
 
 
 @dataclass
@@ -104,6 +113,7 @@ class TierConfig:
     tier2_learned: bool = False
     tier3: bool = False
     tier3_budget: int = 0
+    fp_mlp: bool = False
 
 
 @dataclass
@@ -117,6 +127,7 @@ class Config:
     tier2: Tier2Config = field(default_factory=Tier2Config)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
     tiers: TierConfig = field(default_factory=TierConfig)
+    fp_mlp: FPMLPConfig = field(default_factory=FPMLPConfig)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -140,6 +151,7 @@ class Config:
             tier2=Tier2Config(**data.get("tier2", {})),
             runtime=RuntimeConfig(**data.get("runtime", {})),
             tiers=TierConfig(**data.get("tiers", {})),
+            fp_mlp=FPMLPConfig(**data.get("fp_mlp", {})),
         )
 
     @classmethod

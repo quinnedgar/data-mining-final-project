@@ -17,10 +17,12 @@ from ..config import Config
 from ..contracts import EncodedSpectrum, MoleculeQuery, RankedCandidate
 from ..corpus.build_spectra import _parse_collision_energy
 from ..corpus.mass_index import MassIndex
+from ..features.fp_mlp import FPMLP, default_model_path
 from ..features.spectrum import SpectrumEncoder
 from ..ranking.fusion import fuse_and_rank
 from ..tiers.tier1_train import ReferenceIndex, Tier1Artifacts, Tier1Scorer
 from ..models.fp_predictor import FPPredictor
+from ..tiers.fp_channel import FPChannelScorer
 from ..tiers.tier2_external import (
     Tier2Artifacts,
     Tier2Scorer,
@@ -41,6 +43,7 @@ class Artifacts:
     tier2: Optional[Tier2Artifacts] = None
     tier2_scorer: Optional[Tier2Scorer] = None
     fp_model: Optional[FPPredictor] = None
+    fp_channel: Optional[FPChannelScorer] = None
 
 
 def load_artifacts(config: Config, exclude_keys: Optional[set] = None) -> Artifacts:
@@ -79,8 +82,18 @@ def load_artifacts(config: Config, exclude_keys: Optional[set] = None) -> Artifa
     tier2 = None
     tier2_scorer = None
     fp_model = None
-    if config.tiers.tier2_analog or config.tiers.tier2_learned:
+    fp_channel = None
+    if config.tiers.tier2_analog or config.tiers.tier2_learned or config.tiers.fp_mlp:
         tier2 = Tier2Artifacts.load(str(root / "fingerprints"), catalog)
+    if config.tiers.fp_mlp:
+        model_path = default_model_path(str(root), config.fp_mlp.model_path)
+        if not model_path.exists():
+            raise FileNotFoundError(
+                f"fp_mlp model not found at {model_path}. "
+                "Run attempt1/scripts/08_train_fp_mlp.py first."
+            )
+        fp_channel = FPChannelScorer(FPMLP.load(str(model_path)), config.fp_mlp.score)
+    if config.tiers.tier2_analog or config.tiers.tier2_learned:
         tier2_scorer = Tier2Scorer(config=config.tier2, fp_config=config.fp)
         if config.tiers.tier2_learned:
             model_path = root / "models" / "fp_model.joblib"
@@ -105,6 +118,7 @@ def load_artifacts(config: Config, exclude_keys: Optional[set] = None) -> Artifa
         tier2=tier2,
         tier2_scorer=tier2_scorer,
         fp_model=fp_model,
+        fp_channel=fp_channel,
     )
 
 
@@ -253,6 +267,13 @@ def infer_molecule_with_state(
                 candidates.external_view,
                 tier1_result,
                 artifacts.tier2,
+            )
+        )
+
+    if config.tiers.fp_mlp and artifacts.fp_channel is not None and len(candidates):
+        results.append(
+            artifacts.fp_channel.score(
+                query, candidates, artifacts.tier2.packed, artifacts.tier2.mask
             )
         )
 

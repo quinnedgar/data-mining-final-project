@@ -1,0 +1,86 @@
+{
+  "paths": {
+    "raw_train": "data/raw/train.parquet",
+    "raw_test": "data/raw/test.parquet",
+    "sample_submission": "data/raw/sample_submission.csv",
+    "spectrum_summaries": "data/processed/spectrum_summaries.parquet",
+    "structure_aggregates": "data/processed/structure_aggregates.parquet",
+    "structure_props": "data/processed/structure_props.parquet",
+    "coconut_candidates": "data/competition_data/coconut_pubchem_candidates/coconut_candidates.parquet",
+    "pubchem_candidates": "data/competition_data/coconut_pubchem_candidates/pubchem_candidates.parquet",
+    "artifact_root": "attempt1/artifacts"
+  },
+  "features": {
+    "bin_width_da": 0.01,
+    "loss_bin_width_da": 0.02,
+    "max_peaks": 80,
+    "min_relative_intensity": 0.001,
+    "sqrt_intensity": true
+  },
+  "mass": {
+    "gate_ppm": 10,
+    "wide_gate_ppm": 25,
+    "cluster_ppm": 10,
+    "min_mass": 50,
+    "max_mass": 2000,
+    "mass_sigma_ppm": 8,
+    "max_hypotheses": 2
+  },
+  "candidates": {
+    "max_candidates_per_tier": 5000,
+    "max_ref_spectra_per_structure": 40
+  },
+  "fp": {
+    "radius": 2,
+    "n_bits": 2048,
+    "train_bits": 512,
+    "hash_dim": 8192,
+    "alpha": 1.0,
+    "min_bit_freq": 0.01,
+    "max_bit_freq": 0.99,
+    "min_set_bits": 5,
+    "max_spectra_per_structure": 20,
+    "min_precision": 0.5
+  },
+  "fusion": {
+    "w_t1": 0.15,
+    "w_t2": 0.25,
+    "w_mass": 0.1,
+    "w_prior": 0.0,
+    "w_t3": 0.0,
+    "score_normalization": "rank",
+    "mode": "hybrid",
+    "tier1_floor": 0.65,
+    "tier1_ceiling": 0.85,
+    "tier2_floor": 0.0,
+    "tier2_ceiling": 1.0,
+    "w_fp": 0.5
+  },
+  "tier2": {
+    "analog_top_k": 20,
+    "tau": 0.1,
+    "beta": 0.5,
+    "gamma": 0.05,
+    "delta": 0.15,
+    "activation_gate": 0.99,
+    "learned_beta": 0.5
+  },
+  "runtime": {
+    "seed": 42,
+    "n_jobs": -1,
+    "batch_size": 1000,
+    "sample_size": null
+  },
+  "tiers": {
+    "tier1": true,
+    "tier2_analog": true,
+    "tier2_learned": false,
+    "tier3": false,
+    "tier3_budget": 0,
+    "fp_mlp": true
+  },
+  "fp_mlp": {
+    "model_path": "fp_mlp_full/model.npz",
+    "score": "cosine"
+  }
+}
