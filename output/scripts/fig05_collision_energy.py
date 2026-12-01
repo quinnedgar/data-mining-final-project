@@ -2,6 +2,8 @@
 """
 Figure 5: Collision energy per library (violin/box) and distinct energies per molecule
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -22,7 +24,7 @@ def main():
     print("Generating Figure 5: Collision Energy")
     
     # Train data
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     train_df = pf.read().to_pandas()
     
     # Filter valid collision energies
@@ -35,7 +37,7 @@ def main():
     
     # Panel B: Distinct CE values per structure
     # Load structure aggregates for ce_values
-    pf_struct = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf_struct = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     struct_df = pf_struct.read().to_pandas()
     
     n_ce_per_struct = struct_df['ce_values'].apply(lambda x: len(x) if isinstance(x, list) else 0)
@@ -68,7 +70,7 @@ def main():
     plt.tight_layout()
     
     # Save
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig05_collision_energy.{ext}', dpi=300, bbox_inches='tight')
     

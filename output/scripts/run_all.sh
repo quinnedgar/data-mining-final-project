@@ -1,19 +1,55 @@
-#!/bin/bash
-# run_all.sh - Regenerate all figures and caches for Enveda CASMI 2026 analysis
-# Run from final-proj/ directory
+#!/usr/bin/env bash
+# run_all.sh - Regenerate the EDA caches and figures for Enveda CASMI 2026.
+#
+# Works from any directory on any machine: the repo root is derived from this
+# script's location. Requires the raw competition data in data/raw/ (see README.md).
+#
+# Usage:
+#   output/scripts/run_all.sh                # caches + figures + checklist
+#   output/scripts/run_all.sh --caches-only  # only the data/processed caches that
+#                                            # the attempt1 pipeline needs
+# Env:
+#   PYTHON=/path/to/python   override the interpreter (default: venv/bin/python,
+#                            falling back to python3 on PATH)
 
-set -e  # Exit on error
+set -euo pipefail
 
-PROJECT_ROOT="/Users/quinnedgar/ntu-courses/data_mining/final-proj"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
-# Activate venv
-source venv/bin/activate
+CACHES_ONLY=0
+for arg in "$@"; do
+    case "$arg" in
+        --caches-only) CACHES_ONLY=1 ;;
+        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        *) echo "Unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
+
+if [ -z "${PYTHON:-}" ]; then
+    if [ -x "$PROJECT_ROOT/venv/bin/python" ]; then
+        PYTHON="$PROJECT_ROOT/venv/bin/python"
+    else
+        PYTHON="$(command -v python3)"
+    fi
+fi
+
+for f in data/raw/train.parquet data/raw/test.parquet; do
+    if [ ! -f "$f" ]; then
+        echo "ERROR: missing $f (download the competition data; see README.md)" >&2
+        exit 1
+    fi
+done
+
+# Output dirs are gitignored, so they do not exist on a fresh clone.
+mkdir -p data/processed output/figures agent
 
 echo "=========================================="
 echo "Enveda CASMI 2026 - Full Pipeline"
 echo "=========================================="
 echo "Project root: $PROJECT_ROOT"
+echo "Python: $PYTHON"
 echo "Date: $(date)"
 echo ""
 
@@ -24,15 +60,19 @@ run_script() {
     echo ">>> $description"
     echo "    Running: $script"
     start=$(date +%s)
-    python "$script"
+    "$PYTHON" "$script"
     end=$(date +%s)
     echo "    Completed in $((end - start))s"
     echo ""
 }
 
-# Phase 1: Fix & Diagnose
-echo "=== PHASE 1: Fix & Diagnose ==="
-run_script "output/scripts/fix_and_diagnose_mass.py" "Fix adduct mass offsets & diagnose consistency"
+# Phase 1: Fix & Diagnose. This re-derives the adduct offsets and rewrites
+# output/scripts/schema.py; the tracked schema.py already holds the fixed values,
+# so the caches-only build skips it.
+if [ "$CACHES_ONLY" -eq 0 ]; then
+    echo "=== PHASE 1: Fix & Diagnose ==="
+    run_script "output/scripts/fix_and_diagnose_mass.py" "Fix adduct mass offsets & diagnose consistency"
+fi
 
 # Phase 2: Caching Pipeline
 echo "=== PHASE 2: Caching Pipeline ==="
@@ -40,6 +80,11 @@ run_script "output/scripts/build_quality_cache.py" "Build quality profile cache"
 run_script "output/scripts/build_spectrum_summaries.py" "Build spectrum summaries cache (~500MB)"
 run_script "output/scripts/build_structure_aggregates.py" "Build structure aggregates cache"
 run_script "output/scripts/build_structure_props.py" "Build RDKit structure properties cache"
+
+if [ "$CACHES_ONLY" -eq 1 ]; then
+    echo "Caches built (--caches-only); skipping figures."
+    exit 0
+fi
 
 # Phase 3: Figures (can be parallelized but run sequentially here)
 echo "=== PHASE 3: Figure Generation ==="
@@ -57,7 +102,11 @@ run_script "output/scripts/fig11_validation_design.py" "Figure 11: Validation De
 
 # Phase 4: Findings
 echo "=== PHASE 4: Findings ==="
-run_script "output/scripts/write_findings.py" "Write findings.md" 2>/dev/null || echo "    (write_findings.py not found; findings.md written manually)"
+if [ -f output/scripts/write_findings.py ]; then
+    run_script "output/scripts/write_findings.py" "Write findings.md"
+else
+    echo "    (write_findings.py not found; findings.md written manually)"
+fi
 
 # Final Checklist
 echo "=========================================="
@@ -65,11 +114,12 @@ echo "FINAL CHECKLIST"
 echo "=========================================="
 
 check_file() {
-    if [ -f "$1" ]; then
+    # $1 may be a glob pattern
+    if ls $1 >/dev/null 2>&1; then
         echo "✓ $1"
-    else {
+    else
         echo "✗ $1 (MISSING)"
-    } fi
+    fi
 }
 
 echo ""

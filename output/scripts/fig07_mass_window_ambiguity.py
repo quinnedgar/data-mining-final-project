@@ -3,6 +3,8 @@
 Figure 7: Mass-window ambiguity - for ALL unique structures, count competitors 
 within +/-8.5 ppm and +/-20 ppm of neutral mass. Plot distribution and cumulative.
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -22,7 +24,7 @@ palette = sns.color_palette("colorblind")
 def main():
     print("Generating Figure 7: Mass-Window Ambiguity (ALL structures)")
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     df = pf.read().to_pandas()
     
     masses = df['median_neutral_mass'].dropna().values
@@ -97,7 +99,7 @@ def main():
     
     plt.tight_layout(rect=[0, 0.05, 1, 1])
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig07_mass_window_ambiguity.{ext}', dpi=300, bbox_inches='tight')
     

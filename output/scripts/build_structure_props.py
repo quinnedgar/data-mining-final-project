@@ -3,6 +3,8 @@
 Build RDKit structure properties for all unique SMILES.
 Output: data/processed/structure_props.parquet
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -47,7 +49,7 @@ def main():
     print("=" * 60)
     
     # Load unique SMILES from structure_aggregates
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     df = pf.read().to_pandas()
     
     unique_smiles = df['smiles'].unique()
@@ -86,7 +88,7 @@ def main():
             print(mismatches[['smiles', 'inchikey14', 'inchikey14_computed']].head(10))
     
     # Save
-    proc_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed')
+    proc_dir = Path(str(PROJECT_ROOT / 'data/processed'))
     output_path = proc_dir / 'structure_props.parquet'
     
     table = pa.Table.from_pandas(props_df)

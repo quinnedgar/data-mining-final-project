@@ -5,6 +5,8 @@ Panel A: Structure overlap across libraries
 Panel B: Test-train spectrum deduplication
 Panel C: SMILES vs InChIKey14 collapse count
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -25,7 +27,7 @@ def main():
     print("Generating Figure 9: Overlap & Leakage Checks")
     
     # Load structure aggregates
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     struct_df = pf.read().to_pandas()
     
     # Panel A: Structure overlap matrix
@@ -46,7 +48,7 @@ def main():
                 overlap_matrix[i, j] = len(lib_to_structs[lib1] & lib_to_structs[lib2])
     
     # Panel B: Test-train spectrum deduplication
-    pf_spec = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf_spec = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     spec_df = pf_spec.read().to_pandas()
     
     train_hashes = set()
@@ -54,7 +56,7 @@ def main():
         h = hash((round(row['precursor_mz'], 2), row['adduct'], row['inchikey14']))
         train_hashes.add(h)
     
-    pf_test = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/test.parquet')
+    pf_test = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/test.parquet'))
     test_df = pf_test.read().to_pandas()
     
     test_duplicates = 0
@@ -71,7 +73,7 @@ def main():
             test_duplicates += 1
     
     # Panel C: SMILES -> InChIKey14 collapse (count InChIKey14 with >1 SMILES)
-    pf_raw = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf_raw = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     
     ik14_to_smiles = {}
     for batch in pf_raw.iter_batches(columns=['normalized_smiles', 'inchikey14'], batch_size=100000):
@@ -137,7 +139,7 @@ def main():
     
     plt.tight_layout()
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig09_overlap_leakage.{ext}', dpi=300, bbox_inches='tight')
     

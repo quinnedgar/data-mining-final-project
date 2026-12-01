@@ -3,14 +3,16 @@
 Consistency check: for structures with spectra in multiple adducts,
 computed neutral masses should agree within a few ppm.
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import pyarrow.parquet as pq
 import numpy as np
 import sys
-sys.path.insert(0, '/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/scripts')
+sys.path.insert(0, str(PROJECT_ROOT / 'output/scripts'))
 from schema import compute_neutral_mass, is_multimer_adduct
 
 def main():
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     
     # Collect neutral masses per structure per adduct
     struct_adduct_masses = {}
@@ -67,7 +69,7 @@ def main():
         # Save to file
         import pandas as pd
         df_inc = pd.DataFrame(inconsistencies)
-        df_inc.to_csv('/Users/quinnedgar/ntu-courses/data_mining/final-proj/agent/neutral_mass_inconsistencies.csv', index=False)
+        df_inc.to_csv(str(PROJECT_ROOT / 'agent/neutral_mass_inconsistencies.csv'), index=False)
         print(f"\nSaved {len(inconsistencies)} inconsistencies to agent/neutral_mass_inconsistencies.csv")
     else:
         print("All consistent within 10 ppm!")

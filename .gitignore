@@ -16,6 +16,7 @@ attempt1/artifacts/fp_mlp*/*
 /artifacts/
 *.md
 !/AGENT.md
+!/README.md
 progress-report-*/*
 !progress-report-*/build_slideshow.py
 !progress-report-2/figures/

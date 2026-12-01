@@ -3,6 +3,8 @@
 Figure 6: Spectrum complexity - peaks per spectrum, top5 intensity fraction, 
 precursor peak presence, by library
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -23,10 +25,10 @@ palette = sns.color_palette("colorblind")
 def main():
     print("Generating Figure 6: Spectrum Complexity")
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     train_df = pf.read().to_pandas()
     
-    pf_test = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/test.parquet')
+    pf_test = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/test.parquet'))
     test_df = pf_test.read().to_pandas()
     
     # Compute test metrics
@@ -132,7 +134,7 @@ def main():
     
     plt.tight_layout()
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig06_spectrum_complexity.{ext}', dpi=300, bbox_inches='tight')
     

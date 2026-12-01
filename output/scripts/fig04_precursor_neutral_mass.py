@@ -3,6 +3,8 @@
 Figure 4: Precursor m/z and neutral mass - train vs test overlays (density-normalized)
 and by library
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -24,11 +26,11 @@ def main():
     print("Generating Figure 4: Precursor m/z & Neutral Mass")
     
     # Train data
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     train_df = pf.read().to_pandas()
     
     # Test data
-    pf_test = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/test.parquet')
+    pf_test = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/test.parquet'))
     test_df = pf_test.read().to_pandas()
     
     # Filter outliers for visualization (precursor_mz > 2000)
@@ -38,7 +40,7 @@ def main():
     test_neutral = test_df['precursor_mz'].values  # Test doesn't have neutral_mass computed yet
     
     # Compute neutral mass for test using schema
-    sys.path.insert(0, '/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/scripts')
+    sys.path.insert(0, str(PROJECT_ROOT / 'output/scripts'))
     from schema import compute_neutral_mass
     test_neutral = np.array([compute_neutral_mass(row['precursor_mz'], row['adduct']) for _, row in test_df.iterrows()])
     test_neutral = test_neutral[(test_neutral > 0) & (test_neutral <= 2000)]
@@ -109,7 +111,7 @@ def main():
     plt.tight_layout()
     
     # Save
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig04_precursor_neutral_mass.{ext}', dpi=300, bbox_inches='tight')
     

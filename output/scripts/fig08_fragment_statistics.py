@@ -3,6 +3,8 @@
 Figure 8: Fragment statistics - top 1Da bins, top neutral losses, heatmap vs CE
 Sample: 200k spectra (simple random sample from raw data for speed)
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -22,7 +24,7 @@ palette = sns.color_palette("colorblind")
 def main():
     print("Generating Figure 8: Fragment Statistics")
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     total_rows = pf.metadata.num_rows
     
     # Simple random sample: pick 200k random row indices
@@ -192,7 +194,7 @@ def main():
     
     plt.tight_layout()
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig08_fragment_statistics.{ext}', dpi=300, bbox_inches='tight')
     

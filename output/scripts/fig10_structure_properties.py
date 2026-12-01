@@ -3,6 +3,8 @@
 Figure 10: Structure properties (RDKit) - MW, heavy atoms, rings, stereocenters,
 sp3 fraction, QED, Bertz complexity by library
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -23,10 +25,10 @@ def main():
     print("Generating Figure 10: Structure Properties")
     
     # Load structure aggregates and props
-    pf_struct = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf_struct = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     struct_df = pf_struct.read().to_pandas()
     
-    pf_props = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_props.parquet')
+    pf_props = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_props.parquet'))
     props_df = pf_props.read().to_pandas()
     
     # Merge
@@ -91,7 +93,7 @@ def main():
     
     plt.tight_layout()
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig10_structure_properties.{ext}', dpi=300, bbox_inches='tight')
     

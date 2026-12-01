@@ -3,6 +3,8 @@
 Build quality profile cache from raw train.parquet.
 Outputs: data/processed/quality_profile.parquet, output/figures/quality_summary.csv
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -18,7 +20,7 @@ def main():
     print("PHASE 2.1: Build quality cache")
     print("=" * 60)
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     total_rows = pf.metadata.num_rows
     print(f"Total rows: {total_rows:,}")
     
@@ -188,7 +190,7 @@ def main():
     quality_df = pd.concat([quality_df, summary_df], ignore_index=True)
     
     # Save
-    output_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    output_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     output_dir.mkdir(parents=True, exist_ok=True)
     
     csv_path = output_dir / 'quality_summary.csv'
@@ -196,7 +198,7 @@ def main():
     print(f"\nSaved quality summary to {csv_path}")
     
     # Also save as parquet for downstream use
-    proc_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed')
+    proc_dir = Path(str(PROJECT_ROOT / 'data/processed'))
     proc_dir.mkdir(parents=True, exist_ok=True)
     
     parquet_path = proc_dir / 'quality_profile.parquet'
@@ -205,7 +207,7 @@ def main():
     print(f"Saved quality profile to {parquet_path}")
     
     # Log problems
-    prob_path = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/agent/problems.md')
+    prob_path = Path(str(PROJECT_ROOT / 'agent/problems.md'))
     prob_path.parent.mkdir(parents=True, exist_ok=True)
     
     with open(prob_path, 'a') as f:

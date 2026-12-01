@@ -2,6 +2,8 @@
 """
 Figure 11: Validation design - GroupKFold by InChIKey14 and exact-mass baseline MRR@25
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -23,7 +25,7 @@ def main():
     print("Generating Figure 11: Validation Design")
     
     # Load structure aggregates
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     struct_df = pf.read().to_pandas()
     
     # GroupKFold by InChIKey14 (already unique per row)
@@ -185,7 +187,7 @@ def main():
     
     plt.tight_layout()
     
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig11_validation_design.{ext}', dpi=300, bbox_inches='tight')
     

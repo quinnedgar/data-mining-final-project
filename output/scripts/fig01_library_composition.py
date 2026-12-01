@@ -3,6 +3,8 @@
 Figure 1: Library Composition - spectra and unique structures per library (log y)
 Train vs test counts
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -23,7 +25,7 @@ def main():
     print("Generating Figure 1: Library Composition")
     
     # Load structure aggregates
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     df = pf.read().to_pandas()
     
     # Explode libraries to count per library
@@ -38,7 +40,7 @@ def main():
     libs = sorted(lib_spectra.keys(), key=lambda x: lib_spectra[x], reverse=True)
     
     # Test data
-    pf_test = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/test.parquet')
+    pf_test = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/test.parquet'))
     test_df = pf_test.read().to_pandas()
     test_molecules = test_df['molecule_id'].nunique()
     test_spectra = len(test_df)
@@ -82,7 +84,7 @@ def main():
     plt.tight_layout()
     
     # Save
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     out_dir.mkdir(parents=True, exist_ok=True)
     
     for ext in ['png', 'pdf']:

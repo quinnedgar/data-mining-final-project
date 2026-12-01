@@ -3,13 +3,15 @@
 Check adduct coverage against the mass offset table.
 Logs any adducts in the data that aren't in the table.
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import pyarrow.parquet as pq
 import sys
-sys.path.insert(0, '/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/scripts')
+sys.path.insert(0, str(PROJECT_ROOT / 'output/scripts'))
 from schema import ADDUCT_MASS_OFFSETS, ADDUCT_POLARITY, get_adduct_offset, get_adduct_polarity
 
 def main():
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     
     # Collect all unique adducts
     adducts = set()
@@ -63,7 +65,7 @@ def main():
         print(f"  {adduct}: offset={offset}, polarity={polarity} [{status}]")
     
     # Write missing to file for reference
-    with open('/Users/quinnedgar/ntu-courses/data_mining/final-proj/agent/missing_adducts.txt', 'w') as f:
+    with open(str(PROJECT_ROOT / 'agent/missing_adducts.txt'), 'w') as f:
         f.write("Missing from mass offset table:\n")
         for a in missing_adduct:
             f.write(f"  {a}\n")

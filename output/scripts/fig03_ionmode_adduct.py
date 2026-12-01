@@ -2,6 +2,8 @@
 """
 Figure 3: Ion mode and adduct mix - counts of positive/negative and top adducts by library
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -22,7 +24,7 @@ def main():
     print("Generating Figure 3: Ion Mode & Adduct Mix")
     
     # Load spectrum summaries
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     df = pf.read().to_pandas()
     
     # Panel A: Ionization mode by library
@@ -60,7 +62,7 @@ def main():
     plt.tight_layout()
     
     # Save
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig03_ionmode_adduct.{ext}', dpi=300, bbox_inches='tight')
     

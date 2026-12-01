@@ -3,6 +3,8 @@
 Build per-structure aggregates from spectrum_summaries.parquet.
 Output: data/processed/structure_aggregates.parquet
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -14,7 +16,7 @@ def main():
     print("PHASE 2.3: Build structure aggregates cache")
     print("=" * 60)
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/spectrum_summaries.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/spectrum_summaries.parquet'))
     total_rows = pf.metadata.num_rows
     print(f"Total spectrum rows: {total_rows:,}")
     
@@ -72,7 +74,7 @@ def main():
     print(f"Unique structures: {len(struct_agg):,}")
     
     # Save
-    proc_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed')
+    proc_dir = Path(str(PROJECT_ROOT / 'data/processed'))
     output_path = proc_dir / 'structure_aggregates.parquet'
     
     table = pa.Table.from_pandas(struct_agg)

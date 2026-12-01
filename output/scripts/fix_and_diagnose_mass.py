@@ -3,6 +3,8 @@
 Targeted fix: only correct well-understood common adducts.
 Leave rare/fragment-like adducts with original ~1.007 offset.
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import re
 import sys
 import numpy as np
@@ -100,7 +102,7 @@ COMMON_POLARITY = {
 
 
 def run_consistency_check(offsets, polarity, sample_n=5000):
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     
     struct_adducts = {}
     for batch in pf.iter_batches(columns=['inchikey14', 'adduct', 'precursor_mz'], batch_size=100000):
@@ -208,7 +210,7 @@ def main():
     
     # 4. Write fixed schema.py
     print("\n5. Writing fixed schema.py...")
-    with open('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/scripts/schema.py', 'r') as f:
+    with open(str(PROJECT_ROOT / 'output/scripts/schema.py'), 'r') as f:
         content = f.read()
     
     import re
@@ -227,12 +229,12 @@ def main():
     content = re.sub(r'ADDUCT_MASS_OFFSETS = \{.*?\n\}', new_offsets, content, flags=re.DOTALL)
     content = re.sub(r'ADDUCT_POLARITY = \{.*?\n\}', new_polarity, content, flags=re.DOTALL)
     
-    with open('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/scripts/schema.py', 'w') as f:
+    with open(str(PROJECT_ROOT / 'output/scripts/schema.py'), 'w') as f:
         f.write(content)
     
     # 5. Write report
     print("\n6. Writing mass_fix_report.txt...")
-    with open('/Users/quinnedgar/ntu-courses/data_mining/final-proj/agent/mass_fix_report.txt', 'w') as f:
+    with open(str(PROJECT_ROOT / 'agent/mass_fix_report.txt'), 'w') as f:
         f.write("MASS OFFSET FIX REPORT\n")
         f.write("=" * 60 + "\n\n")
         f.write(f"Original inconsistencies: {inc_old}/{total_old} ({pct_old:.1f}%)\n")

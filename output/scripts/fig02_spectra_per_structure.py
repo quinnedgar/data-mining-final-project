@@ -3,6 +3,8 @@
 Figure 2: Spectra per molecule/structure - histogram/ECDF for train and test
 with median and max annotated
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -23,11 +25,11 @@ def main():
     print("Generating Figure 2: Spectra per Structure")
     
     # Train: from structure_aggregates
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed/structure_aggregates.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/processed/structure_aggregates.parquet'))
     train_df = pf.read().to_pandas()
     
     # Test: from test.parquet
-    pf_test = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/test.parquet')
+    pf_test = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/test.parquet'))
     test_df = pf_test.read().to_pandas()
     test_counts = test_df.groupby('molecule_id').size().values
     
@@ -97,7 +99,7 @@ def main():
     plt.tight_layout(rect=[0, 0.08, 1, 1])
     
     # Save
-    out_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/output/figures')
+    out_dir = Path(str(PROJECT_ROOT / 'output/figures'))
     for ext in ['png', 'pdf']:
         plt.savefig(out_dir / f'fig02_spectra_per_structure.{ext}', dpi=300, bbox_inches='tight')
     

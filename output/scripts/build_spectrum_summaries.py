@@ -3,6 +3,8 @@
 Build per-spectrum summaries cache from raw train.parquet.
 Output: data/processed/spectrum_summaries.parquet (~500MB, float32, dict-encoded, zstd)
 """
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # repo root (final-proj/)
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -67,11 +69,11 @@ def main():
     print("PHASE 2.2: Build spectrum summaries cache")
     print("=" * 60)
     
-    pf = pq.ParquetFile('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/raw/train.parquet')
+    pf = pq.ParquetFile(str(PROJECT_ROOT / 'data/raw/train.parquet'))
     total_rows = pf.metadata.num_rows
     print(f"Total rows: {total_rows:,}")
     
-    proc_dir = Path('/Users/quinnedgar/ntu-courses/data_mining/final-proj/data/processed')
+    proc_dir = Path(str(PROJECT_ROOT / 'data/processed'))
     proc_dir.mkdir(parents=True, exist_ok=True)
     output_path = proc_dir / 'spectrum_summaries.parquet'
     
